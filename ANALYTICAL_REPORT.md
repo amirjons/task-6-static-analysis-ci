@@ -75,11 +75,12 @@
 а установка зависимостей блокируется отсутствием DNS/PyPI. Black также не смог
 запуститься в sandbox: его multiprocessing manager получил `PermissionError`
 при создании локального сокета. Остальные анализаторы локально не установлены.
-Финальный прогон CI #5 на коммите `c7a900a` завершился успешно: все анализаторы,
-оба Vulture/Bandit шага и pytest вернули код 0; pytest сообщил `71 passed`.
-Bandit для `src` не нашёл проблем. Фактический Markdown-отчёт доступен в
-[artifact успешного запуска](https://github.com/amirjons/task-6-static-analysis-ci/actions/runs/49095438061).
-Устаревшие Node 20 actions обновлены на совместимые с Node 24 major-релизы.
+Финальный прогон CI #6 на коммите `44424c5` завершился успешно: все шесть
+проверок, дополнительные анализы Vulture/Bandit и pytest вернули код 0; pytest
+сообщил `71 passed`. Bandit для `src` не нашёл проблем. В запуске нет
+предупреждений GitHub Actions. Фактический Markdown-отчёт доступен в
+[artifact успешного запуска](https://github.com/amirjons/task-6-static-analysis-ci/actions/runs/49095645627#artifacts).
+Устаревшие Node 20 actions заменены на актуальные Node 24 версии.
 
 ## Статус сдачи
 
