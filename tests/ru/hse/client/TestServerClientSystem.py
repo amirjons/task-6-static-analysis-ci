@@ -4,19 +4,21 @@ import time
 import socket
 import pytest
 import subprocess
+import requests
 from pathlib import Path
 from uuid import uuid4
 
 from ru.hse.client.Client import Client
 
 
-def _wait_port(host: str, port: int, timeout_s: float = 10.0) -> None:
+def _wait_for_server(host: str, port: int, timeout_s: float = 10.0) -> None:
     deadline = time.time() + timeout_s
     while time.time() < deadline:
         try:
-            with socket.create_connection((host, port), timeout=0.3):
+            response = requests.get(f"http://{host}:{port}/", timeout=0.3)
+            if response.ok and response.text.startswith("Server is online."):
                 return
-        except OSError:
+        except requests.RequestException:
             time.sleep(0.1)
     raise RuntimeError(f"Server did not start on {host}:{port} within {timeout_s}s")
 
@@ -55,7 +57,7 @@ class TestServerClientSystem:
         )
 
         try:
-            _wait_port("127.0.0.1", port, timeout_s=12)
+            _wait_for_server("127.0.0.1", port, timeout_s=12)
             yield request.cls.server_url
         finally:
             if process.poll() is None:
@@ -71,7 +73,7 @@ class TestServerClientSystem:
 
     def test_client_register_success(self):
         #arrange
-        rand_value = uuid4().hex
+        rand_value = uuid4().hex[:8]
         login = f"loginRegisterCorrect_{rand_value}"
 
         #act
@@ -85,7 +87,7 @@ class TestServerClientSystem:
 
     def test_client_login_success(self):
         #arrange
-        rand_value = uuid4().hex
+        rand_value = uuid4().hex[:8]
         login = f"loginCorrectForRelogin_{rand_value}"
         account = self.client.register(login, "somePassword")
         self.client.logout(account)
