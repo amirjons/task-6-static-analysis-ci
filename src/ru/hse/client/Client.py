@@ -65,7 +65,7 @@ class Client:
         return result
 
     def _raise_expected_exception(self, previous_count: int, codes: set[int]) -> None:
-        errors = self.account_manager.get_exceptions()[previous_count:]
+        errors = list(self.account_manager.get_exceptions())[previous_count:]
         for error in errors:
             if error.response.code in codes:
                 raise error

@@ -19,12 +19,27 @@ class Account:
         return self.active_session
 
     def withdraw(self, amount: float) -> OperationResponse:
+        return self._run_transaction(amount, "withdraw")
+
+    def deposit(self, amount: float) -> OperationResponse:
+        return self._run_transaction(amount, "deposit")
+
+    def _run_transaction(self, amount: float, operation: str) -> OperationResponse:
         if self.storage is None:
             return OperationResponse.CONNECTION_ERROR_RESPONSE
         if self.active_session is None:
             return OperationResponse.NOT_LOGGED_RESPONSE
 
-        response = self.storage.withdraw(self.login, self.active_session, amount)
+        if operation == "withdraw":
+            response = self.storage.withdraw(self.login, self.active_session, amount)
+        else:
+            response = self.storage.deposit(self.login, self.active_session, amount)
+        return self._map_transaction_response(response, operation == "withdraw")
+
+    @staticmethod
+    def _map_transaction_response(
+        response: OperationResponse, allow_no_money: bool
+    ) -> OperationResponse:
         if response.code in (
             OperationResponse.CONNECTION_ERROR,
             OperationResponse.NOT_LOGGED,
@@ -34,28 +49,10 @@ class Account:
             return OperationResponse.INCORRECT_SESSION_RESPONSE
         if response.code == OperationResponse.UNDEFINED_ERROR:
             return response
-        if response.code in (OperationResponse.NO_MONEY, OperationResponse.SUCCEED):
-            if isinstance(response.body, float):
-                return response
-        return OperationResponse(OperationResponse.INCORRECT_RESPONSE, response)
-
-    def deposit(self, amount: float) -> OperationResponse:
-        if self.storage is None:
-            return OperationResponse.CONNECTION_ERROR_RESPONSE
-        if self.active_session is None:
-            return OperationResponse.NOT_LOGGED_RESPONSE
-
-        response = self.storage.deposit(self.login, self.active_session, amount)
-        if response.code in (
-            OperationResponse.CONNECTION_ERROR,
-            OperationResponse.NOT_LOGGED,
-        ):
-            return OperationResponse(response.code)
-        if response.code == OperationResponse.UNDEFINED_ERROR:
-            return response
-        if response.code == OperationResponse.SUCCEED and isinstance(
-            response.body, float
-        ):
+        valid_codes = [OperationResponse.SUCCEED]
+        if allow_no_money:
+            valid_codes.append(OperationResponse.NO_MONEY)
+        if response.code in valid_codes and isinstance(response.body, float):
             return response
         return OperationResponse(OperationResponse.INCORRECT_RESPONSE, response)
 

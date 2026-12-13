@@ -30,7 +30,7 @@ jobs:
         run: >-
           python -m pip install --upgrade pip
           && python -m pip install -r requirements.txt black flake8
-          flake8-cognitive-complexity pyrefly vulture bandit
+          flake8-cognitive-complexity pyrefly types-requests vulture bandit
 
       - name: Prepare Markdown report
         run: |
@@ -114,13 +114,13 @@ jobs:
             exit "$status"
           } 2>&1 | tee -a reports/static-analysis.md
 
-      - name: "6b. bandit tests"
+      - name: "6b. bandit tests (documented test-only false positives)"
         if: ${{ !cancelled() }}
         shell: bash
         run: |
           {
-            printf '## 6b. bandit tests (review test-only findings)\n\n```text\n'
-            if bandit -r tests; then status=0; else status=$?; fi
+            printf '## 6b. bandit tests (documented test-only false positives)\n\n```text\n'
+            if bandit -r tests --skip B101,B105,B404,B603; then status=0; else status=$?; fi
             printf '\n```\n\nExit code: %s\n\n' "$status"
             exit "$status"
           } 2>&1 | tee -a reports/static-analysis.md

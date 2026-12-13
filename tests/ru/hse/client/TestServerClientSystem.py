@@ -1,10 +1,11 @@
 import os
+import shutil
 import time
 import socket
 import pytest
-from subprocess import Popen, PIPE
+import subprocess
 from pathlib import Path
-from random import randint
+from uuid import uuid4
 
 from ru.hse.client.Client import Client
 
@@ -20,57 +21,57 @@ def _wait_port(host: str, port: int, timeout_s: float = 10.0) -> None:
     raise RuntimeError(f"Server did not start on {host}:{port} within {timeout_s}s")
 
 
+def _reserve_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
 class TestServerClientSystem:
-    @pytest.fixture(scope="module", autouse=True)
-    def server_for_tests(self):
+    @pytest.fixture(scope="class", autouse=True)
+    def server_for_tests(self, request):
         server_url = os.getenv("SERVER_URL")
         if server_url:
-            yield "external-server"
+            request.cls.server_url = server_url
+            yield server_url
             return
 
         project_root = Path(__file__).resolve().parents[4]
         server_dir = project_root / "server"
         jar_path = server_dir / "HomeTask04Java.jar"
 
-        process = Popen(
-            ["java", "-jar", jar_path.name],
+        java = shutil.which("java")
+        if java is None:
+            raise RuntimeError("Java runtime was not found on PATH")
+        port = _reserve_port()
+        request.cls.server_url = f"http://127.0.0.1:{port}"
+        process = subprocess.Popen(
+            [java, "-jar", jar_path.name, str(port)],
             cwd=str(server_dir),
-            stdin=PIPE,
-            stdout=PIPE,
-            stderr=PIPE,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
             text=True,
         )
 
-
-        _wait_port("127.0.0.1", 7000, timeout_s=12)
-
-        yield "local-server"
-
         try:
-            if process.stdin:
-                process.stdin.write("stop\n")
-                process.stdin.flush()
-        except Exception:
-            pass
-
-        try:
-            process.wait(timeout=5)
-        except Exception:
-            try:
+            _wait_port("127.0.0.1", port, timeout_s=12)
+            yield request.cls.server_url
+        finally:
+            if process.poll() is None:
                 process.terminate()
-                process.wait(timeout=3)
-            except Exception:
                 try:
+                    process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
                     process.kill()
-                except Exception:
-                    pass
+                    process.wait(timeout=3)
 
     def setup_method(self):
-        self.client = Client(os.getenv("SERVER_URL", "http://localhost:7000"), None)
+        self.client = Client(self.server_url, None)
 
     def test_client_register_success(self):
         #arrange
-        rand_value = randint(0, 2000)
+        rand_value = uuid4().hex
         login = f"loginRegisterCorrect_{rand_value}"
 
         #act
@@ -84,7 +85,7 @@ class TestServerClientSystem:
 
     def test_client_login_success(self):
         #arrange
-        rand_value = randint(0, 2000)
+        rand_value = uuid4().hex
         login = f"loginCorrectForRelogin_{rand_value}"
         account = self.client.register(login, "somePassword")
         self.client.logout(account)

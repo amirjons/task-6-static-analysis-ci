@@ -58,16 +58,20 @@ class OperationResponse:
                 return cls(code)
             if len(parts) != 3:
                 raise ValueError("Response payload is incomplete")
-            mode, payload = int(parts[1]), parts[2]
-            if mode == 1:
-                return cls(code, payload)
-            if mode == 2:
-                return cls(code, cls._response_from_string(payload))
-            if mode == 3:
-                return cls(code, cls.from_string(payload))
-            raise ValueError(f"Unsupported response payload mode: {mode}")
+            return cls._parse_body(code, parts[1], parts[2])
         except (ValueError, TypeError, RuntimeError) as error:
             return cls(cls.UNDEFINED_ERROR, str(error) or value)
+
+    @classmethod
+    def _parse_body(cls, code: int, mode_text: str, payload: str) -> OperationResponse:
+        mode = int(mode_text)
+        if mode == 1:
+            return cls(code, payload)
+        if mode == 2:
+            return cls(code, cls._response_from_string(payload))
+        if mode == 3:
+            return cls(code, cls.from_string(payload))
+        raise ValueError(f"Unsupported response payload mode: {mode}")
 
     @classmethod
     def code_to_error_message(cls, code: int) -> str:

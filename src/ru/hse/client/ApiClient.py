@@ -78,7 +78,7 @@ class ApiClient(IAccountDataSource, IAuthorizationSource):
                 sock.sendto(packet + payload, (address, 1))
                 reply, _ = sock.recvfrom(1024)
             return len(reply) >= 8 and reply[0] == 0
-        except (OSError, socket.gaierror):
+        except OSError:
             return False
 
     def ping(self, host: str, retry_count: int) -> bool:
