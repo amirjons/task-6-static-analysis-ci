@@ -21,7 +21,7 @@ jobs:
           cache: pip
 
       - name: Set up Java for the integration server
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
@@ -32,47 +32,109 @@ jobs:
           && python -m pip install -r requirements.txt black flake8
           flake8-cognitive-complexity pyrefly vulture bandit
 
-      - name: Run checks in the required order
-        id: checks
+      - name: Prepare Markdown report
+        run: |
+          mkdir -p reports
+          printf '# Static analysis report\n\n' > reports/static-analysis.md
+
+      - name: "1. black --check --diff src"
+        if: ${{ !cancelled() }}
         shell: bash
         run: |
-          set -euo pipefail
-          mkdir -p reports
-          report="reports/static-analysis.md"
-          : > "$report"
-          failed=0
+          {
+            printf '## 1. black --check --diff src\n\n```text\n'
+            if black --check --diff src; then status=0; else status=$?; fi
+            printf '\n```\n\nExit code: %s\n\n' "$status"
+            exit "$status"
+          } 2>&1 | tee -a reports/static-analysis.md
 
-          run_check() {
-            local title="$1"
-            shift
-            {
-              printf '## %s\n\n```text\n' "$title"
-            } | tee -a "$report"
-            local status=0
-            if "$@" 2>&1 | tee -a "$report"; then
-              status=0
-            else
-              status=$?
-              failed=1
-            fi
-            {
-              printf '\n```\n\nExit code: %s\n\n' "$status"
-            } | tee -a "$report"
-          }
+      - name: "2. flake8 src (excluding CCR001)"
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          {
+            printf '## 2. flake8 src (excluding CCR001)\n\n```text\n'
+            if flake8 src --extend-ignore=CCR001; then status=0; else status=$?; fi
+            printf '\n```\n\nExit code: %s\n\n' "$status"
+            exit "$status"
+          } 2>&1 | tee -a reports/static-analysis.md
 
-          run_check "1. black --check --diff src" black --check --diff src
-          run_check "2. flake8 src (excluding CCR001)" flake8 src --extend-ignore=CCR001
-          run_check "3. flake8 cognitive complexity" flake8 src --max-cognitive-complexity=7 --select=CCR001
-          run_check "4. pyrefly" pyrefly check
-          run_check "5a. vulture src" vulture src --min-confidence 80
-          run_check "5b. vulture tests (review false positives)" vulture tests --min-confidence 80
-          run_check "6a. bandit src" bandit -r src
-          run_check "6b. bandit tests (review test-only findings)" bandit -r tests
-          run_check "7. pytest" python -m pytest
+      - name: "3. flake8 cognitive complexity"
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          {
+            printf '## 3. flake8 cognitive complexity (limit 7)\n\n```text\n'
+            if flake8 src --max-cognitive-complexity=7 --select=CCR001; then status=0; else status=$?; fi
+            printf '\n```\n\nExit code: %s\n\n' "$status"
+            exit "$status"
+          } 2>&1 | tee -a reports/static-analysis.md
 
-          if [ "$failed" -ne 0 ]; then
-            exit 1
-          fi
+      - name: "4. pyrefly check"
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          {
+            printf '## 4. pyrefly check\n\n```text\n'
+            if pyrefly check; then status=0; else status=$?; fi
+            printf '\n```\n\nExit code: %s\n\n' "$status"
+            exit "$status"
+          } 2>&1 | tee -a reports/static-analysis.md
+
+      - name: "5a. vulture src"
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          {
+            printf '## 5a. vulture src\n\n```text\n'
+            if vulture src --min-confidence 80; then status=0; else status=$?; fi
+            printf '\n```\n\nExit code: %s\n\n' "$status"
+            exit "$status"
+          } 2>&1 | tee -a reports/static-analysis.md
+
+      - name: "5b. vulture tests"
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          {
+            printf '## 5b. vulture tests (review test-only findings)\n\n```text\n'
+            if vulture tests --min-confidence 80; then status=0; else status=$?; fi
+            printf '\n```\n\nExit code: %s\n\n' "$status"
+            exit "$status"
+          } 2>&1 | tee -a reports/static-analysis.md
+
+      - name: "6a. bandit src"
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          {
+            printf '## 6a. bandit src\n\n```text\n'
+            if bandit -r src; then status=0; else status=$?; fi
+            printf '\n```\n\nExit code: %s\n\n' "$status"
+            exit "$status"
+          } 2>&1 | tee -a reports/static-analysis.md
+
+      - name: "6b. bandit tests"
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          {
+            printf '## 6b. bandit tests (review test-only findings)\n\n```text\n'
+            if bandit -r tests; then status=0; else status=$?; fi
+            printf '\n```\n\nExit code: %s\n\n' "$status"
+            exit "$status"
+          } 2>&1 | tee -a reports/static-analysis.md
+
+      - name: "7. pytest"
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          {
+            printf '## 7. pytest\n\n```text\n'
+            if python -m pytest; then status=0; else status=$?; fi
+            printf '\n```\n\nExit code: %s\n\n' "$status"
+            exit "$status"
+          } 2>&1 | tee -a reports/static-analysis.md
 
       - name: Publish report in the workflow summary
         if: always()
