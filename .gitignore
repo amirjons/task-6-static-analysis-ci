@@ -1,0 +1,8 @@
+.DS_Store
+.idea/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+Task6_submission.zip
+reports/

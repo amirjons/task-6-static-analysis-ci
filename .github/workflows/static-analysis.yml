@@ -1,0 +1,87 @@
+name: Static analysis and CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Set up Java for the integration server
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install project and analysis dependencies
+        run: >-
+          python -m pip install --upgrade pip
+          && python -m pip install -r requirements.txt black flake8
+          flake8-cognitive-complexity pyrefly vulture bandit
+
+      - name: Run checks in the required order
+        id: checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p reports
+          report="reports/static-analysis.md"
+          : > "$report"
+          failed=0
+
+          run_check() {
+            local title="$1"
+            shift
+            {
+              printf '## %s\n\n```text\n' "$title"
+            } | tee -a "$report"
+            local status=0
+            if "$@" 2>&1 | tee -a "$report"; then
+              status=0
+            else
+              status=$?
+              failed=1
+            fi
+            {
+              printf '\n```\n\nExit code: %s\n\n' "$status"
+            } | tee -a "$report"
+          }
+
+          run_check "1. black --check --diff src" black --check --diff src
+          run_check "2. flake8 src (excluding CCR001)" flake8 src --extend-ignore=CCR001
+          run_check "3. flake8 cognitive complexity" flake8 src --max-cognitive-complexity=7 --select=CCR001
+          run_check "4. pyrefly" pyrefly check
+          run_check "5a. vulture src" vulture src --min-confidence 80
+          run_check "5b. vulture tests (review false positives)" vulture tests --min-confidence 80
+          run_check "6a. bandit src" bandit -r src
+          run_check "6b. bandit tests (review test-only findings)" bandit -r tests
+          run_check "7. pytest" python -m pytest
+
+          if [ "$failed" -ne 0 ]; then
+            exit 1
+          fi
+
+      - name: Publish report in the workflow summary
+        if: always()
+        run: cat reports/static-analysis.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload analysis report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: static-analysis-report
+          path: reports/static-analysis.md
+          if-no-files-found: error
